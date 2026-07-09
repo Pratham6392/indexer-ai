@@ -1,0 +1,100 @@
+indexer_task:
+  description: >
+    Produce a comprehensive indexer report for the **{protocol_name}** protocol
+    on the **{network}** network.
+
+
+    **Inputs provided at runtime:**
+
+    - Protocol name: `{protocol_name}`
+
+    - Network: `{network}`
+
+    - Factory contract address: `{factory_address}`
+
+    - Sample pool address: `{pool_address}`
+
+    - Factory ABI file: `{factory_abi_path}`
+
+    - Pool ABI file: `{pool_abi_path}`
+
+
+    **Step 1 — Run the ABI Analyzer tool**
+
+    Call the "ABI Analyzer" tool with `factory_abi_path` = `{factory_abi_path}`
+    and `pool_abi_path` = `{pool_abi_path}`.  The tool returns a JSON blob
+    containing every function selector, event topic hash, parameter layout, and
+    classification tag.  Treat this output as the SINGLE SOURCE OF TRUTH — do
+    not invent, override, or omit any selector or topic hash.
+
+
+    **Step 2 — Write the report**
+
+    Using the tool output, write a markdown report with the sections listed
+    below.  Every selector and topic hash must come verbatim from the tool.
+    Frame every blockchain read as zero-gas (eth_call for state reads,
+    eth_getLogs for event queries, multicall for batching).
+
+
+    **Required report sections:**
+
+    1. **Protocol Overview** — protocol name, network, factory address, pool
+       address (if provided), architecture pattern (factory-pool, registry-vault,
+       singleton, etc.) inferred from the ABI structure.
+
+    2. **Factory Function Selectors** — table with columns: Function Name,
+       Canonical Signature, 4-byte Selector, Inputs, Outputs, Mutability, Tags,
+       Read Method (eth_call / N/A).
+
+    3. **Pool Function Selectors** — same table format as factory.
+
+    4. **Event Catalog** — table with columns: Event Name, Canonical Signature,
+       topic0 Hash, Indexed Params (topics), Data Params, Tags, Read Method
+       (eth_getLogs).
+
+    5. **Hybrid Indexing Strategy** — three sub-sections:
+       a. *Backfill / Historical Discovery* — which creation events to scan
+          with eth_getLogs, which enumeration functions to call (e.g.,
+          allPairs + allPairsLength), recommended block-range chunking.
+       b. *Real-Time Monitoring* — which events to subscribe to for ongoing
+          pool discovery and state tracking (creation events, Sync, Swap,
+          Mint, Burn).  Explain that Sync alone gives updated reserves after
+          every state change.
+       c. *Periodic State Polling* — which view functions to batch via
+          multicall (getReserves, totalSupply, balanceOf, token0, token1,
+          decimals, etc.), how to group them, and recommended cadence.
+
+    6. **Static vs Dynamic Parameters** — two lists:
+       a. *Read-once / cache forever* — parameters that never change after
+          pool deployment (token0, token1, factory, decimals, fee tier,
+          MINIMUM_LIQUIDITY, etc.).
+       b. *Poll or subscribe* — parameters that change on every swap/mint/burn
+          (reserves, totalSupply, price cumulatives, kLast, etc.).
+
+    7. **Computed Metrics** — formulas a developer would use downstream:
+       - Spot price: reserve1 / reserve0 (adjusted for decimals)
+       - TVL: sum(reserve_i * price_i) per token
+       - Volume: aggregated from Swap event amounts per period
+       - Fee revenue: volume * fee_rate
+       - Fee APY: (daily_fee_revenue / TVL) * 365
+
+    8. **Multicall Batching Plan** — concrete example showing how to batch
+       N pools into minimal RPC calls (e.g., N x getReserves → 1 multicall,
+       N x totalSupply → 1 multicall).
+
+    9. **Edge Cases and Warnings** — token ordering rules, zero-address
+       returns, MINIMUM_LIQUIDITY lock on first mint, missing ABI entries
+       flagged by the tool, CREATE vs CREATE2 address derivation if detectable.
+
+    10. **Admin / Governance Functions** — table of state-changing functions
+        (setFeeTo, setFeeToSetter, pause, etc.) with selectors and risk notes.
+
+  expected_output: >
+    A single markdown document (indexer_report.md) containing all ten sections
+    listed above.  Every function selector and event topic hash must match the
+    ABI Analyzer tool output exactly.  Tables must be properly formatted
+    markdown.  No code files are generated — report only.
+
+  agent: indexer_agent
+
+  output_file: "generated_report/{protocol_name}/indexer_report.md"
